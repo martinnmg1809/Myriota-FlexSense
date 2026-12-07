@@ -12,6 +12,11 @@ DISPOSITIVO.md
 *.pem
 *.key
 
+# --- Documentación de terceros ---
+# El User Guide de Myriota se baja con la URL que figura en CONEXIONES.md.
+# No lo versionamos: son 3 MB de material con copyright del fabricante.
+docs/*.pdf
+
 # --- Artefactos de build ---
 build/
 build-*/

@@ -15,6 +15,8 @@ dispositivo autónomo: el código corre adentro y se escribe en C contra el Flex
 | `decodificar.py` | decodifica el payload de 8 bytes que llega del satélite |
 | `preparar.sh` | reconstruye el entorno (clona SDKs, venv, enlaza el firmware) |
 | `PASOS.md` | guía completa: build, flasheo, verificación y troubleshooting |
+| `CONEXIONES.md` | pinout del cable de 14 hilos y cómo conectar sensores o un logger |
+| `docs/diagramas/` | diagramas de cableado extraídos del manual oficial |
 | `DISPOSITIVO.md` | ID, registration code y versiones del módulo — **no versionado** |
 
 Los clones de upstream (`Flex-SDK/`, `Flex-Reference-Applications/`) no se versionan:

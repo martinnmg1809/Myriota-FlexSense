@@ -1,0 +1,226 @@
+# Conexiones del FlexSense — cable de 14 hilos
+
+Fuente: **Myriota FlexSense User Guide v04** (ORI9001-04, Jul 2025), tablas 5A/5B y
+diagramas 14-17. El PDF está en [`docs/FlexSense-UG-v4-0.pdf`](docs/FlexSense-UG-v4-0.pdf).
+
+Descarga original (no requiere login):
+```
+https://downloads.myriota.com/Developer+Site/FlexSense/Myriota+FlexSense+User+Guide+v4-0.pdf
+```
+
+El cable preinstalado mide **3 m** y lleva **14 hilos** en un extremo libre. Se puede
+cortar a la medida necesaria. **Hay que recortar todos los hilos que no uses** para evitar
+cortocircuitos accidentales, y sellar la terminación para no comprometer el IP67.
+
+---
+
+## ⚠️ Antes de tocar nada: hay dos variantes del cable
+
+El significado de los hilos **rojo** y **azul** cambia según el número de serie:
+
+| Nº de serie empieza con | Variante | ROJO | AZUL |
+|---|---|---|---|
+| `00...` | **sin** entrada de alimentación | **NO CONECTAR** | **NO CONECTAR** |
+| `01...` | con entrada de alimentación | PWR IN + (12-24 VDC) | PWR IN − |
+
+**El Module ID de tu unidad es `<MODULE_ID>`** — empieza con `00`, lo que apunta a la
+**tabla 5A: sin entrada de alimentación**, donde rojo y azul **no se conectan**.
+
+> Verificalo igual en la etiqueta física antes de cablear. Las tablas del manual se
+> refieren al **número de serie**, y no tengo confirmado que coincida con el Module ID
+> que reporta `updater.py`. Si el serial empieza con `01`, aplicá la tabla 5B.
+>
+> Alimentar 12-24 V por el rojo en una unidad `00...` es meter tensión donde no corresponde.
+
+---
+
+## Pinout completo (variante `00...`, la tuya)
+
+| Color del hilo | Señal | Interfaz | Notas |
+|---|---|---|---|
+| **NARANJA** | ANALOG IN | Analógica | 0-5 V, 0-10 V o 4-20 mA. Configurable por software entre modo tensión y modo corriente |
+| **AMARILLO** | DIGITAL I/O 1 | Digital | Open-drain. Soporta wakeup |
+| **VERDE** | DIGITAL I/O 2 | Digital | Open-drain. Soporta wakeup **y** contador de pulsos |
+| **ROSA** | RS232 RX | Serie | Referenciado a SIGNAL GND |
+| **AZUL/BLANCO** | RS232 TX | Serie | Referenciado a SIGNAL GND |
+| **GRIS** | RS-485 A | Serie | |
+| **BLANCO** | RS-485 B | Serie | |
+| **ROJO/BLANCO** | I2C SDA | I2C | Cable de **1 m máximo** |
+| **VIOLETA** | I2C SCL | I2C | Cable de **1 m máximo** |
+| **NEGRO/BLANCO** | SIGNAL GND | Común | Masa de señal para analógica, digital y comunicaciones |
+| **MARRÓN** | PWR OUT + | Alimentación | Salida 5 V ±10%, 12 V ±5% o 24 V ±5%. **Máx. 25 mA** |
+| **NEGRO** | PWR OUT − | Alimentación | |
+| **ROJO** | — | — | **No conectar** en esta variante |
+| **AZUL** | — | — | **No conectar** en esta variante |
+
+**RS-232 y RS-485 comparten el mismo puerto serie.** Se elige uno u otro por software,
+no se pueden usar los dos a la vez.
+
+---
+
+## Especificaciones eléctricas
+
+### Digital I/O (nota 1 del manual)
+
+- **Salida**: open-drain, con pull-up interno a **3,3 V vía 10 kΩ**. Si necesitás otro
+  nivel lógico, podés poner un pull-up externo de **hasta 24 V**.
+- **Entrada**: tolera **hasta 24 V**, con umbral lógico de 3,3 V. Internamente va con
+  pull-up a 3,3 V vía 10 kΩ.
+- **El dispositivo externo tiene que llevar la entrada a nivel bajo** (ej. colector abierto).
+  No alcanza con dejarla flotando.
+
+### Serie (nota 2 del manual)
+
+- El FlexSense está pensado **principalmente como maestro**.
+- Puede funcionar como esclavo, pero **el sistema externo tiene que despertarlo** por una
+  entrada digital antes de comunicar.
+- Tras bajar el Digital I/O hay **~100 ms de retardo** mientras despierta el transceptor
+  RS-485, antes de poder comunicar.
+- Parámetros configurables: baudrate, paridad (none/even/odd), databits (8/9),
+  stopbits (0.5/1/1.5/2).
+
+### Límites que importan
+
+| Límite | Valor |
+|---|---|
+| Buffer de recepción serie | **50 bytes** |
+| Tamaño máximo de mensaje satelital | **20 bytes** |
+| Corriente máxima de PWR OUT | **25 mA** |
+| Longitud máxima del bus I2C | **1 m** |
+| Flash / RAM del MCU | 38 kB / 4 kB |
+| Temperatura de operación | −30 °C a +70 °C |
+
+---
+
+## Los dos escenarios para conectar un logger
+
+Cuál aplica depende de **quién manda la conversación**.
+
+### Escenario A — el logger es esclavo y el FlexSense lo consulta
+
+El caso típico si el logger expone **Modbus RTU** sobre RS-485. El FlexSense despierta
+según su propio schedule, pregunta, y se vuelve a dormir. Es el modo recomendado por Myriota.
+
+| Hilo FlexSense | Va a |
+|---|---|
+| **GRIS** (RS-485 A) | A del logger |
+| **BLANCO** (RS-485 B) | B del logger |
+
+Dos hilos. Si el logger tiene su propia alimentación no hace falta nada más; si consume
+≤25 mA podés alimentarlo con **MARRÓN** (+) y **NEGRO** (−).
+
+![RS-485 como maestro](docs/diagramas/rs485-maestro.png)
+
+Del lado del código: `lib/modbus` del SDK, con `MYRIOTA_ModbusReadHoldingRegisters()` /
+`MYRIOTA_ModbusReadInputRegisters()`. Ejemplo completo en `Flex-SDK/examples/modbus/`.
+
+### Escenario B — el logger manda y el FlexSense actúa de modem
+
+El caso si el logger decide cuándo hay dato nuevo y lo empuja. **Este es el análogo
+directo de tu proyecto con el ESP32**, pero con los roles invertidos: antes el ESP32
+le hablaba al módulo Myriota por UART con comandos AT; ahora el logger le habla al
+FlexSense por RS-485.
+
+| Hilo FlexSense | Va a |
+|---|---|
+| **VERDE** (Digital I/O 2) | Salida digital del logger (activo bajo) — señal de wakeup |
+| **GRIS** (RS-485 A) | A del logger |
+| **BLANCO** (RS-485 B) | B del logger |
+| **NEGRO/BLANCO** (Signal GND) | GND del logger |
+
+![RS-485 como modem](docs/diagramas/rs485-modem.png)
+
+**El protocolo** (ejemplo `Flex-SDK/examples/rs485_rs232/`):
+
+1. El logger baja el Digital I/O a masa → despierta el FlexSense
+2. Espera **~100 ms** a que arranque el transceptor RS-485
+3. El FlexSense manda `READY\n`
+4. El logger manda su dato terminado en `\n`
+5. El logger vuelve a subir el Digital I/O
+6. El FlexSense responde `\nOK\n` y encola el mensaje
+
+Es el mismo handshake `AT` → `OK` que ya habías implementado, con otro vocabulario.
+
+> **Ojo con el pin de wakeup.** El ejemplo del SDK usa `FLEX_EXT_DIGITAL_IO_1`
+> (hilo **amarillo**) por defecto, pero el diagrama del manual cablea el
+> **verde** (Digital I/O 2). Los dos soportan wakeup — lo importante es que el
+> `WakeupPin` del código coincida con el hilo que realmente cableaste.
+>
+> Además: **solo un Digital I/O puede estar configurado como wakeup a la vez.**
+> Configurar un segundo pisa al primero.
+
+### Si el logger habla RS-232 en vez de RS-485
+
+Mismo esquema, cambiando los hilos de datos:
+
+| Hilo FlexSense | Va a |
+|---|---|
+| **ROSA** (RS232 RX) | TX del logger |
+| **AZUL/BLANCO** (RS232 TX) | RX del logger |
+| **NEGRO/BLANCO** (Signal GND) | GND del logger |
+
+RX va contra TX y viceversa. Ambas señales se referencian a SIGNAL GND.
+
+---
+
+## Otros diagramas del manual
+
+Sensor analógico 4-20 mA — **MARRÓN** (Power OUT) y **NARANJA** (Analog IN):
+
+![Analógico 4-20mA](docs/diagramas/analog-4-20ma.png)
+
+Contador de pulsos — **VERDE** (Digital I/O 2) y **NEGRO/BLANCO** (Signal GND),
+contra un contacto normalmente abierto:
+
+![Contador de pulsos](docs/diagramas/pulse-counter.png)
+
+---
+
+## El lado del código
+
+| Qué | API |
+|---|---|
+| Abrir el puerto serie | `FLEX_SerialInit(FLEX_SERIAL_PROTOCOL_RS485, 115200)` |
+| Config avanzada (paridad, stopbits) | `FLEX_SerialInitEx(FLEX_SerialExOptions)` |
+| Leer / escribir | `FLEX_SerialRead(buf, n)` / `FLEX_SerialWrite(buf, n)` |
+| Cerrar el puerto | `FLEX_SerialDeinit()` |
+| Leer un pin digital | `FLEX_ExtDigitalIOGet(FLEX_EXT_DIGITAL_IO_2)` |
+| Escribir un pin digital | `FLEX_ExtDigitalIOSet(pin, FLEX_EXT_DIGITAL_IO_LOW)` |
+| Habilitar wakeup | `FLEX_ExtDigitalIOWakeupModify(pin, FLEX_EXT_DIGITAL_IO_WAKEUP_ENABLE)` |
+| Registrar el handler de wakeup | `FLEX_ExtDigitalIOWakeupHandlerModify(fn, FLEX_HANDLER_MODIFY_ADD)` |
+| Alimentar el sensor | `FLEX_PowerOutInit(FLEX_POWER_OUT_12V)` / `FLEX_PowerOutDeinit()` |
+
+**Regla de consumo:** inicializar y des-inicializar el serie y el Power Out **dentro de
+cada job**, nunca dejarlos abiertos. Si quedan activos, el FlexSense no baja a los µA de
+sleep y te comés la batería. El manual lo repite para cada periférico.
+
+El wakeup dispara **por flanco descendente**, y el handler corre como un job normal: tiene
+que **retornar** para que el sistema vuelva a dormir.
+
+---
+
+## Ejemplos del SDK que sirven de base
+
+| Ruta | Para qué |
+|---|---|
+| `Flex-SDK/examples/rs485_rs232/` | el modem del escenario B, completo |
+| `Flex-SDK/examples/modbus/` | el maestro Modbus del escenario A |
+| `Flex-SDK/examples/digital/` | leer y escribir un Digital I/O |
+| `Flex-SDK/examples/event/` | manejar un evento de wakeup |
+| `Flex-SDK/examples/analog/` | alimentar un sensor y leer corriente/tensión |
+| `Flex-SDK/examples/i2c_bme280/` | I2C contra un sensor real |
+| `Flex-Reference-Applications/002_sensor_4-20ma/` | aplicación 4-20 mA de punta a punta |
+| `Flex-Reference-Applications/003_pulse_counter/` | contador de pulsos de punta a punta |
+
+---
+
+## Lo que falta definir
+
+Para cerrar el diseño necesito saber del logger:
+
+1. **¿Qué interfaz expone?** RS-485, RS-232, 4-20 mA, pulsos, I2C.
+2. **¿Quién inicia?** ¿El FlexSense lo consulta, o el logger empuja cuando tiene dato?
+3. **Si es Modbus:** dirección de esclavo, registros a leer, baudrate y paridad.
+4. **¿Se alimenta solo?** Si no, ¿cuánto consume? El límite duro es 25 mA.
+5. **¿Cuántos datos por lectura?** Hay que entrar en **20 bytes** por mensaje satelital,
+   así que probablemente haya que empaquetar o promediar en el borde.
