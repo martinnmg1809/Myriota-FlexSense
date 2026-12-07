@@ -1,0 +1,27 @@
+# --- Clones de upstream: se recuperan con preparar.sh, no se versionan aquí ---
+Flex-SDK/
+Flex-Reference-Applications/
+repo-referencia/
+
+# --- Datos sensibles del módulo ---
+# Lleva el registration code, que vincula el módulo a una cuenta de Device Manager.
+DISPOSITIVO.md
+
+# --- Credenciales ---
+.env
+*.pem
+*.key
+
+# --- Artefactos de build ---
+build/
+build-*/
+*.bin
+*.elf
+*.o
+*.a
+*.map
+
+# --- Python ---
+.venv/
+__pycache__/
+*.pyc
