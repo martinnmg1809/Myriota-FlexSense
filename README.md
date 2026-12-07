@@ -12,7 +12,9 @@ dispositivo autónomo: el código corre adentro y se escribe en C contra el Flex
 | Ruta | Qué es |
 |---|---|
 | `firmware/main.c` | el firmware de prueba — **fuente de verdad** |
-| `decodificar.py` | decodifica el payload de 8 bytes que llega del satélite |
+| `decodificar.py` | decodifica el payload de 8 bytes de la prueba de transmisión |
+| `payload.py` / `firmware/payload.h` | empaquetado a nivel de bit para entrar en 20 bytes |
+| `test_payload.py` | verifica que el empaquetador en C y el decodificador en Python coincidan |
 | `preparar.sh` | reconstruye el entorno (clona SDKs, venv, enlaza el firmware) |
 | `PASOS.md` | guía completa: build, flasheo, verificación y troubleshooting |
 | `CONEXIONES.md` | pinout del cable de 14 hilos y cómo conectar sensores o un logger |

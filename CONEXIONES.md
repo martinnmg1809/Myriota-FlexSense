@@ -214,6 +214,55 @@ que **retornar** para que el sistema vuelva a dormir.
 
 ---
 
+## Empaquetado: no hace falta un ESP32
+
+El FlexSense tiene su propio Cortex-M4 (38 kB flash, 4 kB RAM) y corre tu código C.
+El empaquetado se hace ahí, en el mismo job que lee el logger. El ESP32 del proyecto
+anterior existía porque el UltraLite era un modem; acá no hay nada que delegar.
+
+El problema no es dónde empaquetar sino **entrar en 20 bytes**:
+
+| Enfoque | Tamaño |
+|---|---|
+| `struct` con alineación natural | **24 bytes** — ni siquiera entra |
+| `struct` con `__attribute__((packed))` | **20 bytes** — justo, sin margen |
+| Empaquetado a nivel de bit | **11 bytes** — 9 libres |
+
+Mismos siete campos. La diferencia es no gastar 32 bits en un float cuando una
+temperatura con 0,1 °C de resolución entra en 11.
+
+### Las herramientas
+
+| Archivo | Qué es |
+|---|---|
+| `firmware/payload.h` | empaquetador de bits, header-only, portable (compila para ARM y para el host) |
+| `payload.py` | decodificador espejo + definición del esquema |
+| `firmware/payload_selftest.c` | arnés de prueba, no va en el firmware |
+| `test_payload.py` | compila el arnés y verifica que C y Python coincidan |
+
+El riesgo real en esto es que el empaquetador en C y el decodificador en Python
+se desincronicen: alguien cambia un ancho de campo en un lado, y los datos que
+llegan del satélite se decodifican mal sin que nada falle de forma visible.
+`test_payload.py` corre 2000 casos aleatorios contra las dos implementaciones
+y falla si difieren en cualquier campo.
+
+```bash
+python3 test_payload.py
+```
+
+### Las tres técnicas
+
+- **Entero crudo** para contadores y flags: `payload_put(&w, secuencia, 8)`.
+- **Entero con época** para timestamps: 30 bits de segundos desde 2020 cubren
+  34 años. Un `uint32` gasta 32 bits para llegar a 2106, que no sirve de nada.
+- **Escalado** para magnitudes físicas: `payload_put_scaled(&w, temp, -40, 85, 11)`
+  cuantiza el rango en 2048 niveles de 0,061 °C. Satura en los extremos en vez
+  de dar basura si el sensor se va de rango.
+
+El precio del escalado es visible: pedir 3050 mV de batería y recibir 3048 es el
+paso de cuantización de 8 bits sobre 1600 mV. Se elige cuántos bits según la
+resolución que el dato realmente merece.
+
 ## Lo que falta definir
 
 Para cerrar el diseño necesito saber del logger:
