@@ -1,0 +1,56 @@
+' CR350 como servidor Modbus RTU sobre RS-485, para que el FlexSense lo consulte.
+'
+' ESTADO: esqueleto SIN PROBAR. No tengo un CR350 para verificarlo y CRBasic no se
+' puede compilar fuera de CRBasic Editor / Device Configuration Utility. Revisalo
+' antes de cargarlo. Las variables medidas son un placeholder.
+'
+' Arquitectura: el FlexSense es el cliente Modbus (maestro) y despierta segun su
+' propio schedule. El CR350 queda escuchando y responde. Asi el FlexSense controla
+' cuando gasta bateria, que es lo que manda en un enlace satelital.
+
+' --- Variables publicadas como holding registers ---------------------------
+' El orden de este array ES el mapa de registros. Si lo cambias, hay que cambiar
+' el esquema de empaquetado del lado del FlexSense (payload.h / payload.py).
+Public ModbusDatos(8) As Float
+
+' Alias para legibilidad. Reemplazar por las variables reales del logger.
+Alias ModbusDatos(1) = TempAire
+Alias ModbusDatos(2) = HumedadRel
+Alias ModbusDatos(3) = PresionBaro
+Alias ModbusDatos(4) = VelViento
+Alias ModbusDatos(5) = DirViento
+Alias ModbusDatos(6) = Lluvia
+Alias ModbusDatos(7) = VoltBateria
+Alias ModbusDatos(8) = Estado
+
+' --- Configuracion del puerto ----------------------------------------------
+' COM2 y COM3 son los unicos puertos con RS-485 en el CR350.
+' C1/C2 NO hacen RS-485: solo SDI-12, TTL y RS-232 0-5V.
+Const PUERTO_485 = ComC2        ' COM2. Usar ComC3 si cableas el otro par.
+Const BAUDRATE = 19200
+Const DIRECCION_MODBUS = 1      ' 1..247, unica en el bus
+Const FORMATO = 3               ' 8 bits, sin paridad, 1 stop bit
+
+DataTable(Historico,True,-1)
+  DataInterval(0,10,Min,10)
+  Sample(8,ModbusDatos(),FP2)
+EndTable
+
+BeginProg
+  ' Abre el puerto en modo RS-485 half duplex.
+  SerialOpen(PUERTO_485,BAUDRATE,FORMATO,0,100,4)
+
+  ' Publica ModbusDatos() como holding registers a partir del registro 1.
+  ' Se leen desde el cliente con funcion 03 (offset 40001 en notacion clasica).
+  ModbusServer(PUERTO_485,BAUDRATE,DIRECCION_MODBUS,ModbusDatos(),0,FORMATO)
+
+  Scan(10,Sec,0,0)
+    ' --- Aca van las mediciones reales del logger ---
+    ' Ejemplo con el sensor de temperatura del propio panel, solo para tener
+    ' algo vivo mientras se prueba el enlace:
+    PanelTemp(TempAire,60)
+    Battery(VoltBateria)
+
+    CallTable Historico
+  NextScan
+EndProg

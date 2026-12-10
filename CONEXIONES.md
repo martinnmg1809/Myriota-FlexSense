@@ -263,13 +263,105 @@ El precio del escalado es visible: pedir 3050 mV de batería y recibir 3048 es e
 paso de cuantización de 8 bits sobre 1600 mV. Se elige cuántos bits según la
 resolución que el dato realmente merece.
 
+## Integración con el logger: Campbell Scientific CR350
+
+Fuentes: **CR350 Series Product Manual** (rev. 08/2024) y **CR350-Series Specifications**
+(rev. 05/2026), de campbellsci.com. URLs al final de la sección.
+
+### La decisión: FlexSense como cliente Modbus, CR350 como servidor
+
+Los dos equipos tienen RS-485 y los dos hablan Modbus RTU, así que el enlace es directo.
+La pregunta es quién manda, y conviene que sea el FlexSense:
+
+- Myriota lo dice explícitamente: el FlexSense está pensado **principalmente como maestro**.
+- Así el FlexSense **controla cuándo gasta batería**. Si el CR350 empujara datos, el
+  FlexSense tendría que estar disponible cuando al logger se le ocurra.
+- Son **3 hilos** en vez de 4: no hace falta la línea de wakeup.
+- El CR350 en reposo consume 0,5 mA y está siempre escuchando mientras tenga alimentación.
+  No le cuesta nada esperar.
+
+En terminología Campbell moderna es *cliente/servidor* en lugar de maestro/esclavo:
+el FlexSense es el **cliente**, el CR350 el **servidor**.
+
+### Cableado
+
+| FlexSense | CR350 | Nota |
+|---|---|---|
+| **GRIS** (RS-485 A) | COM2, terminal **Tx (A−)** | |
+| **BLANCO** (RS-485 B) | COM2, terminal **Rx (B+)** | |
+| **NEGRO/BLANCO** (Signal GND) | **RG** | masa resistiva, 100 Ω, pensada justo para esto |
+
+**RS-485 existe solo en COM2 y COM3.** Los terminales C1/C2 no lo soportan: hacen SDI-12,
+TTL y RS-232 0-5 V, pero no RS-485. Si cableás contra C1/C2 no va a funcionar nunca.
+
+El terminal **RG** del CR350 es masa con 100 Ω en serie, puesta ahí específicamente para
+desacoplar señales RS-485. Es mejor destino que un `G` común.
+
+> **La trampa clásica de RS-485: la polaridad A/B no está estandarizada entre fabricantes.**
+> Campbell rotula `A−` y `B+`; Myriota rotula simplemente `A` y `B`. Si cableás gris→A−,
+> blanco→B+ y no hay comunicación, **probá invirtiendo los dos hilos** antes de buscar el
+> problema en el software. Es una señal diferencial: invertirlos no rompe nada.
+
+### Alimentación: independientes
+
+No alimentes el CR350 desde el PWR OUT del FlexSense. El FlexSense entrega **25 mA** y el
+CR350 necesita 12 VDC en BAT o 16-32 VDC en CHG, con consumos muy por encima de eso. Cada
+uno con su fuente; lo único que comparten es la referencia de masa vía RG.
+
+### Las tres trampas del lado Modbus
+
+1. **El CR350 es little-endian.** El manual lo dice explícitamente. Para valores de 32 bits
+   repartidos en dos registros, el orden de palabras importa. Con registros de 16 bits
+   sueltos no hay problema.
+2. **Holding vs input registers.** Holding se leen con función **03** y se listan con offset
+   40000; input con función **04** y offset 30000. El esqueleto usa holding, o sea
+   `MYRIOTA_ModbusReadHoldingRegisters()` del lado FlexSense.
+3. **Un comando por vez.** El servidor Modbus procesa de a uno: el cliente tiene que esperar
+   la respuesta o el timeout antes de mandar el siguiente.
+
+### Los dos lados del código
+
+| Archivo | Qué es |
+|---|---|
+| `cr350/servidor_modbus.cr1x` | CRBasic: publica un array como holding registers |
+| `Flex-SDK/examples/modbus/` | el cliente del lado FlexSense, a adaptar |
+
+El esqueleto de CRBasic **está sin probar**: no tengo un CR350 a mano y CRBasic solo
+compila dentro de su propio editor. Revisalo antes de cargarlo.
+
+La clave está en `ModbusServer(puerto, baud, direccion, ModbusDatos(), 0, formato)`:
+el array `ModbusDatos()` **es** el mapa de registros. Su orden tiene que coincidir con el
+esquema de empaquetado en `payload.py` y `firmware/payload.h`.
+
+### Especificaciones relevantes del CR350
+
+| Dato | Valor |
+|---|---|
+| Procesador | ARM Cortex-M4 @ 120 MHz |
+| Almacenamiento de datos | 50 MB flash |
+| Puertos RS-485 | 2 half duplex (COM2, COM3) |
+| Velocidad RS-232 | 1200 a 115200 bps |
+| Protocolos | Modbus RTU / ASCII / TCP, SDI-12, DNP3, PakBus |
+| Consumo en reposo | 0,5 mA |
+| Consumo con serie activo | +5 mA |
+| Alimentación | BAT 12 VDC, o CHG 16-32 VDC |
+| Entradas analógicas | 4 single-ended o 2 diferenciales, ADC 24 bits |
+
+### Documentación
+
+- [CR350 Series Product Manual](https://s.campbellsci.com/documents/au/manuals/cr350.pdf)
+- [CR350-Series Specifications](https://s.campbellsci.com/documents/us/product-brochures/s_cr350-series.pdf)
+
 ## Lo que falta definir
 
-Para cerrar el diseño necesito saber del logger:
+Con el CR350 identificado, el cableado y la arquitectura quedan cerrados. Falta una sola
+cosa para terminar el esquema de empaquetado:
 
-1. **¿Qué interfaz expone?** RS-485, RS-232, 4-20 mA, pulsos, I2C.
-2. **¿Quién inicia?** ¿El FlexSense lo consulta, o el logger empuja cuando tiene dato?
-3. **Si es Modbus:** dirección de esclavo, registros a leer, baudrate y paridad.
-4. **¿Se alimenta solo?** Si no, ¿cuánto consume? El límite duro es 25 mA.
-5. **¿Cuántos datos por lectura?** Hay que entrar en **20 bytes** por mensaje satelital,
-   así que probablemente haya que empaquetar o promediar en el borde.
+**¿Qué variables mide el CR350, con qué rango y qué resolución?**
+
+De ahí salen los anchos de bit directamente. Si mide temperatura de aire de −40 a +60 °C y
+0,1 °C alcanza, son 1000 niveles = 10 bits. Hoy el esquema de `payload.py` es un placeholder
+de siete campos de ejemplo.
+
+Lo segundo, menos urgente: **la dirección Modbus y el baudrate** que quieras usar, y si el
+CR350 ya tiene un programa CRBasic corriendo que haya que respetar.

@@ -17,7 +17,8 @@ dispositivo autónomo: el código corre adentro y se escribe en C contra el Flex
 | `test_payload.py` | verifica que el empaquetador en C y el decodificador en Python coincidan |
 | `preparar.sh` | reconstruye el entorno (clona SDKs, venv, enlaza el firmware) |
 | `PASOS.md` | guía completa: build, flasheo, verificación y troubleshooting |
-| `CONEXIONES.md` | pinout del cable de 14 hilos y cómo conectar sensores o un logger |
+| `CONEXIONES.md` | pinout del cable de 14 hilos y la integración con el logger CR350 |
+| `cr350/servidor_modbus.cr1x` | CRBasic para el CR350 como servidor Modbus (sin probar) |
 | `docs/diagramas/` | diagramas de cableado extraídos del manual oficial |
 | `DISPOSITIVO.md` | ID, registration code y versiones del módulo — **no versionado** |
 
