@@ -15,6 +15,9 @@ dispositivo autónomo: el código corre adentro y se escribe en C contra el Flex
 | `decodificar.py` | decodifica el payload de 8 bytes de la prueba de transmisión |
 | `payload.py` / `firmware/payload.h` | empaquetado a nivel de bit para entrar en 20 bytes |
 | `test_payload.py` | verifica que el empaquetador en C y el decodificador en Python coincidan |
+| `capturar.py` | captura la salida serie a archivo, con reconexión automática |
+| `pasos.py` | lee los Access Times y dice cuándo salir |
+| `SALIDA_CAMPO.md` | checklist de la prueba de campo |
 | `preparar.sh` | reconstruye el entorno (clona SDKs, venv, enlaza el firmware) |
 | `PASOS.md` | guía completa: build, flasheo, verificación y troubleshooting |
 | `CONEXIONES.md` | pinout del cable de 14 hilos y la integración con el logger CR350 |
@@ -69,7 +72,7 @@ Persiste la cola con `FLEX_MessageSave()` para que sobreviva resets, imprime el 
 de cada mensaje por serie (115200 8N1) y parpadea el LED verde en cada encolado.
 
 **Encolar no es transmitir.** El mensaje queda `PENDIENTE` y sale cuando pasa un
-satélite — unos pocos pasos por día, consultables en Device Manager → Access Times.
+satélite. Para Santiago son ~26 pasos por día: `python3 pasos.py` los lista.
 
 > Requiere **Flex SDK ≥ 2.6.0**: usa `FLEX_MessageQueueStatus()`, `FLEX_MessageSlotsMax()`
 > y el message ID que devuelve `FLEX_MessageSchedule()`. Ver la advertencia sobre el

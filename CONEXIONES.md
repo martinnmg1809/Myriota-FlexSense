@@ -395,9 +395,10 @@ Complementario: mirá a qué terminales del CR350 llega el cable del sensor. `P_
 
 La lluvia tiene dos propiedades que mandan sobre el diseño:
 
-**1. El enlace satelital no permite muestrear.** Con 4-6 pasos por día no podés mandar
-una muestra cada 10 minutos. Cada mensaje tiene que ser un **resumen del período**:
-cuánto llovió, con qué intensidad máxima y media, de qué tipo, cuántos minutos.
+**1. No conviene muestrear.** No por falta de pasos satelitales — en Santiago hay ~26 por
+día — sino por la **cuota de mensajes del plan de datos** y por la energía que cuesta cada
+transmisión. Cada mensaje tiene que ser un **resumen del período**: cuánto llovió, con qué
+intensidad máxima y media, de qué tipo, cuántos minutos.
 
 **2. Los mensajes se pierden.** Por eso `acumulado_total` es un **contador acumulativo,
 no un delta**. Si se pierde un mensaje, el siguiente sigue trayendo el total correcto y

@@ -232,7 +232,8 @@ Ojo: **115200**, no los 9600 del UltraLite.
 ### Encolar ≠ transmitir
 
 `FLEX_MessageSchedule()` deja el mensaje en `PENDIENTE`. La transmisión real ocurre
-**cuando pasa un satélite**, y eso son unos pocos pasos por día. Los horarios están en
+**cuando pasa un satélite**. Para Santiago son ~26 pasos por día (`python3 pasos.py`;
+hueco promedio 54 min, peor caso 4,2 h). Los horarios están en
 Device Manager → **Access Times**.
 
 Es la misma latencia LEO que ya documentaste en el README del UltraLite. Por eso el firmware

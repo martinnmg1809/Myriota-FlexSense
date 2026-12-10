@@ -16,13 +16,36 @@ todo lo demás: sin fix no hay timestamp válido ni transmisión.
 | **Consigue fix GNSS** | línea de posición, sin `GNSS Fix Failed` |
 | Encola mensajes | líneas de cola/mensaje |
 
-| **NO** se puede verificar hoy | Por qué |
-|---|---|
-| Que los mensajes llegaron | `message_store.py` y el Device Manager piden login |
-| Cuándo pasa un satélite | Access Times está detrás del login |
+> Si volvés con un fix GNSS exitoso, la salida fue un éxito.
 
-> Si volvés con un fix GNSS exitoso, la salida fue un éxito. **No esperes
-> confirmación de recepción**: esa parte está bloqueada hasta recuperar la contraseña.
+## Cuándo salir: los Access Times
+
+Ya tenemos el calendario real de pasos satelitales para Santiago
+(`datos/access_times.csv`, exportado de Device Manager). Para ver los próximos:
+
+```bash
+python3 pasos.py
+```
+
+**Elegí un paso de elevación alta.** La elevación es cuán cerca del cenit pasa el
+satélite: a 80° pasa casi por encima tuyo, a 15° raspa el horizonte y el enlace es
+mucho peor. El script los clasifica:
+
+| Calidad | Criterio |
+|---|---|
+| EXCELENTE | elevación ≥ 60° y duración ≥ 5 min |
+| buena | elevación ≥ 40° y duración ≥ 4 min |
+| regular | elevación ≥ 25° |
+| marginal | por debajo de eso |
+
+**Tenés que estar afuera y con el módulo encendido ~5 minutos antes** de que empiece
+el paso, porque el fix GNSS tarda 90-120 s y sin fix no transmite.
+
+### El fix GNSS no necesita un paso
+
+Son dos cosas distintas: el fix se consigue en cualquier momento con vista al cielo.
+El paso satelital solo hace falta si además querés ver una transmisión. Apuntar a un
+paso bueno te da las dos cosas en la misma salida.
 
 ---
 
