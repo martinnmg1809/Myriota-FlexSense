@@ -72,8 +72,8 @@ static time_t MiJob(void) {
 | `/usr/bin/arm-none-eabi-gcc` 13.2.1 | OK — es el que toma el build, misma versión |
 | meson 1.12.1 / ninja 1.13.2 | OK — instalados en `Flex-SDK/.venv` |
 | pyserial / pyOpenSSL / requests | OK — mismo venv |
-| Cuenta de Device Manager | **la tenés** — hay token en `~/.cache/myriota/token` |
-| Token cacheado | **vencido** (es del 19-ene-2026; el refresh dura ~30 días) |
+| Cuenta de Device Manager | **no es nuestra** — la administra el profesor, que prefiere no compartir credenciales. Ver [PEDIDOS_PROFESOR.md](PEDIDOS_PROFESOR.md) |
+| Token cacheado | vencido y además de otra cuenta; irrelevante |
 | `libflex.a` + `system_image.bin` | **FALTAN** — requieren login |
 | Dispositivo conectado | **OK** — responde en `/dev/ttyACM0` a 115200 |
 | Module ID | **`<MODULE_ID>`** (leído del device el 4-dic-2026) |
@@ -138,16 +138,24 @@ tocar el system image.
 
 > Recordá: **si flasheás el system image, tenés que volver a flashear la app de usuario.**
 
-## Paso 1 — Login y descarga de binarios
+## Paso 1 — Conseguir los binarios del SDK
+
+**No tenemos la cuenta de Device Manager**: la administra el profesor. El script
 
 ```bash
 source .venv/bin/activate && python scripts/download_binaries.py
 ```
 
-Pide usuario y contraseña, refresca `~/.cache/myriota/token`, y baja
-`system_image-2.2.0-FlexSense.bin` + `libflex-v1.8.0.a` validando sha256.
+pide usuario y contraseña, así que no podemos correrlo nosotros. Lo que hay que pedir
+está en [PEDIDOS_PROFESOR.md](PEDIDOS_PROFESOR.md): que lo corra él una vez y nos pase
+los dos archivos. Después van en:
 
-> Ya probé si el token viejo servía: no. Cae al prompt de usuario/contraseña.
+```
+Flex-SDK/subprojects/libflex/lib/libflex-v1.8.0.a
+Flex-SDK/subprojects/libflex/system_image/system_image-2.2.0-FlexSense.bin
+```
+
+Con esos dos archivos el build funciona para siempre sin volver a necesitar la cuenta.
 
 ## Paso 2 — Compilar
 

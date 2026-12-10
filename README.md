@@ -18,6 +18,7 @@ dispositivo autónomo: el código corre adentro y se escribe en C contra el Flex
 | `capturar.py` | captura la salida serie a archivo, con reconexión automática |
 | `pasos.py` | lee los Access Times y dice cuándo salir |
 | `SALIDA_CAMPO.md` | checklist de la prueba de campo |
+| `PEDIDOS_PROFESOR.md` | qué pedirle al dueño de la cuenta de Device Manager |
 | `preparar.sh` | reconstruye el entorno (clona SDKs, venv, enlaza el firmware) |
 | `PASOS.md` | guía completa: build, flasheo, verificación y troubleshooting |
 | `CONEXIONES.md` | pinout del cable de 14 hilos y la integración con el logger CR350 |
@@ -44,7 +45,9 @@ Un solo archivo real: no hay copias que puedan divergir.
 ./preparar.sh
 ```
 
-Después, el único paso que necesita credenciales de Device Manager:
+Después hacen falta dos binarios que el SDK no publica en GitHub
+(`libflex-v1.8.0.a` y `system_image-2.2.0-FlexSense.bin`). Se bajan con credenciales
+de Device Manager, que administra el profesor — ver [PEDIDOS_PROFESOR.md](PEDIDOS_PROFESOR.md):
 
 ```bash
 cd Flex-SDK && source .venv/bin/activate && python scripts/download_binaries.py
