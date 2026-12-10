@@ -8,6 +8,7 @@ lado y no en el otro, esto falla.
     python3 test_payload.py
 """
 
+import math
 import random
 import struct
 import subprocess
@@ -15,7 +16,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from payload import ESQUEMA_EJEMPLO, MAX_BYTES, decodificar
+from payload import ESQUEMA_LLUVIA, MAX_BYTES, decodificar
 
 RAIZ = Path(__file__).resolve().parent
 CASOS = 2000
@@ -25,7 +26,7 @@ def compilar(destino: Path) -> None:
     subprocess.run(
         ["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
          str(RAIZ / "firmware" / "payload_selftest.c"),
-         "-I", str(RAIZ / "firmware"), "-o", str(destino)],
+         "-I", str(RAIZ / "firmware"), "-o", str(destino), "-lm"],
         check=True,
     )
 
@@ -38,11 +39,22 @@ def cuantizar(valor: float, minimo: float, maximo: float, bits: int) -> float:
     return minimo + (crudo / niveles) * (maximo - minimo)
 
 
-def main() -> int:
-    campos = {c.nombre: c for c in ESQUEMA_EJEMPLO.campos}
-    print(ESQUEMA_EJEMPLO.resumen())
+def cuantizar_log(valor: float, minimo: float, maximo: float, bits: int) -> float:
+    """Réplica en Python de payload_put_log() + leer_log()."""
+    if valor <= 0.0:
+        return 0.0
+    niveles = (1 << bits) - 1
+    valor = max(minimo, min(maximo, valor))
+    norm = math.log(valor / minimo) / math.log(maximo / minimo)
+    crudo = 1 + int(norm * (niveles - 1) + 0.5)
+    return minimo * (maximo / minimo) ** ((crudo - 1) / (niveles - 1))
 
-    if not ESQUEMA_EJEMPLO.entra():
+
+def main() -> int:
+    campos = {c.nombre: c for c in ESQUEMA_LLUVIA.campos}
+    print(ESQUEMA_LLUVIA.resumen())
+
+    if not ESQUEMA_LLUVIA.entra():
         print("\nFALLA: el esquema no entra en 20 bytes")
         return 1
 
@@ -59,20 +71,27 @@ def main() -> int:
         fallas = 0
 
         for caso in range(CASOS):
+            # 1 de cada 4 casos sin lluvia: el cero exacto es el caso más
+            # frecuente en campo y el que la escala log trata especial.
+            seco = rng.randrange(4) == 0
             entrada = {
                 "secuencia": rng.randrange(0, 1 << 8),
                 "tiempo": rng.randrange(0, 1 << 30),
-                "temperatura": rng.uniform(-40.0, 85.0),
-                "humedad": rng.uniform(0.0, 100.0),
-                "presion": rng.uniform(300.0, 1100.0),
+                "acumulado_total": rng.uniform(0.0, 26214.3),
+                "lluvia_periodo": 0.0 if seco else rng.uniform(0.0, 409.5),
+                "intensidad_pico": 0.0 if seco else rng.uniform(0.1, 300.0),
+                "intensidad_media": 0.0 if seco else rng.uniform(0.1, 300.0),
+                "tipo_wmo": rng.randrange(0, 100),
+                "tipos_vistos": rng.randrange(0, 1 << 6),
+                "minutos_lluvia": rng.randrange(0, 1 << 10),
                 "bateria": rng.uniform(2000.0, 3600.0),
-                "estado": rng.randrange(0, 1 << 4),
             }
             args = [
                 str(entrada["secuencia"]), str(entrada["tiempo"]),
-                repr(entrada["temperatura"]), repr(entrada["humedad"]),
-                repr(entrada["presion"]), repr(entrada["bateria"]),
-                str(entrada["estado"]),
+                repr(entrada["acumulado_total"]), repr(entrada["lluvia_periodo"]),
+                repr(entrada["intensidad_pico"]), repr(entrada["intensidad_media"]),
+                str(entrada["tipo_wmo"]), str(entrada["tipos_vistos"]),
+                str(entrada["minutos_lluvia"]), repr(entrada["bateria"]),
             ]
             res = subprocess.run([str(binario)] + args, capture_output=True, text=True)
             if res.returncode != 0:
@@ -86,12 +105,17 @@ def main() -> int:
                 fallas += 1
                 continue
 
-            salida = decodificar(crudo, ESQUEMA_EJEMPLO)
+            salida = decodificar(crudo, ESQUEMA_LLUVIA)
 
             for nombre, c in campos.items():
                 esperado = entrada[nombre]
                 obtenido = salida[nombre]
-                if c.escalado:
+                if c.es_log:
+                    esperado = cuantizar_log(esperado, c.minimo, c.maximo, c.bits)
+                    if abs(obtenido - esperado) > 1e-9 * max(1.0, abs(esperado)):
+                        print(f"  caso {caso}: {nombre} C={obtenido!r} Python={esperado!r}")
+                        fallas += 1
+                elif c.escalado:
                     esperado = cuantizar(esperado, c.minimo, c.maximo, c.bits)
                     if abs(obtenido - esperado) > 1e-9:
                         print(f"  caso {caso}: {nombre} C={obtenido!r} Python={esperado!r}")

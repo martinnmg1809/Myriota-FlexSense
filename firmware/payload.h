@@ -14,6 +14,7 @@
 #ifndef PAYLOAD_H
 #define PAYLOAD_H
 
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -70,6 +71,34 @@ static inline void payload_put_scaled(
   if (value > max) value = max;
   const double norm = (value - min) / (max - min);
   payload_put(w, (uint32_t)(norm * (double)niveles + 0.5), bits);
+}
+
+// Cuantiza en escala logaritmica. Para magnitudes que abarcan varios ordenes
+// de magnitud (intensidad de lluvia: 0.1 a 300 mm/h) el escalado lineal
+// desperdicia casi toda la resolucion en valores altos y raros. En log, el paso
+// es un porcentaje constante del valor, asi que una llovizna de 0.2 mm/h se
+// resuelve tan bien como un chaparron de 100.
+//
+// El valor crudo 0 se reserva para el cero exacto: "no llovio" es el caso mas
+// frecuente y tiene que viajar sin error de cuantizacion. El rango [min, max]
+// se mapea a los crudos 1..(2^bits - 1).
+//
+// Requiere min > 0.
+static inline void payload_put_log(
+  payload_writer *w, double value, double min, double max, unsigned bits) {
+  if (bits < 2 || bits > 32 || !(min > 0.0) || !(max > min)) {
+    w->overflow = true;
+    return;
+  }
+  if (value <= 0.0) {
+    payload_put(w, 0, bits);
+    return;
+  }
+  const uint32_t niveles = ((uint32_t)1 << bits) - 1u;  // crudos utiles: 1..niveles
+  if (value < min) value = min;
+  if (value > max) value = max;
+  const double norm = log(value / min) / log(max / min);
+  payload_put(w, 1u + (uint32_t)(norm * (double)(niveles - 1u) + 0.5), bits);
 }
 
 // Bytes ocupados, redondeando hacia arriba. Es lo que se le pasa a

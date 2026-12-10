@@ -12,6 +12,7 @@ Uso desde la terminal:
     python3 payload.py 1a2b3c4d...
 """
 
+import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -49,6 +50,14 @@ class LectorBits:
         niveles = (1 << bits) - 1
         return minimo + (self.leer(bits) / niveles) * (maximo - minimo)
 
+    def leer_log(self, bits: int, minimo: float, maximo: float) -> float:
+        """Inversa de payload_put_log(). El crudo 0 significa cero exacto."""
+        niveles = (1 << bits) - 1
+        crudo = self.leer(bits)
+        if crudo == 0:
+            return 0.0
+        return minimo * (maximo / minimo) ** ((crudo - 1) / (niveles - 1))
+
 
 @dataclass(frozen=True)
 class Campo:
@@ -59,10 +68,16 @@ class Campo:
     unidad: str = ""
     # Desplazamiento para timestamps compactos: valor_real = crudo + epoca
     epoca: int = 0
+    # "lineal" (por defecto) o "log". En log el crudo 0 es el cero exacto.
+    escala: str = "lineal"
 
     @property
     def escalado(self) -> bool:
         return self.minimo is not None and self.maximo is not None
+
+    @property
+    def es_log(self) -> bool:
+        return self.escalado and self.escala == "log"
 
 
 class Esquema:
@@ -86,9 +101,13 @@ class Esquema:
         for c in self.campos:
             rango = f"  [{c.minimo} .. {c.maximo}]" if c.escalado else ""
             paso = ""
-            if c.escalado:
+            if c.es_log:
+                niveles = (1 << c.bits) - 1
+                factor = (c.maximo / c.minimo) ** (1 / (niveles - 1))
+                paso = f"  log, paso {(factor - 1) * 100:.2f}% + cero exacto"
+            elif c.escalado:
                 paso = f"  paso {(c.maximo - c.minimo) / ((1 << c.bits) - 1):.4g}{c.unidad}"
-            filas.append(f"  {c.nombre:<14} {c.bits:>2} bits{rango}{paso}")
+            filas.append(f"  {c.nombre:<18} {c.bits:>2} bits{rango}{paso}")
         margen = MAX_BYTES - self.bytes
         filas.append(f"  margen libre: {margen} bytes" if margen >= 0
                      else f"  *** SE PASA POR {-margen} bytes ***")
@@ -101,7 +120,9 @@ def decodificar(datos: bytes, esquema: Esquema) -> dict:
     lector = LectorBits(datos)
     salida = {}
     for c in esquema.campos:
-        if c.escalado:
+        if c.es_log:
+            salida[c.nombre] = lector.leer_log(c.bits, c.minimo, c.maximo)
+        elif c.escalado:
             salida[c.nombre] = lector.leer_escalado(c.bits, c.minimo, c.maximo)
         else:
             salida[c.nombre] = lector.leer(c.bits) + c.epoca
@@ -130,26 +151,76 @@ ESQUEMA_EJEMPLO = Esquema(
 )
 
 
+# --- Esquema de lluvia -------------------------------------------------------
+# Resumen de evento, no muestreo. Con 4-6 pasos satelitales por día no se puede
+# mandar una muestra cada 10 min: cada mensaje describe TODO lo que pasó desde
+# el anterior.
+#
+# Decisión de robustez: `acumulado_total` es un contador acumulativo, no un
+# delta. Si se pierde un mensaje, el siguiente sigue trayendo el total correcto
+# y el dato se auto-repara. Con deltas, un mensaje perdido es lluvia perdida
+# para siempre. `lluvia_periodo` va igual porque es barato y sirve de control.
+
+# Tipos de precipitación vistos en el período (máscara de bits).
+TIPOS_PRECIPITACION = {
+    0b000001: "llovizna",
+    0b000010: "lluvia",
+    0b000100: "nieve",
+    0b001000: "granizo",
+    0b010000: "hielo",
+    0b100000: "mixto",
+}
+
+ESQUEMA_LLUVIA = Esquema(
+    "lluvia",
+    [
+        Campo("secuencia", 8),
+        Campo("tiempo", 30, epoca=EPOCA_2020),
+        # Contador acumulativo: sobrevive a mensajes perdidos.
+        Campo("acumulado_total", 18, 0.0, 26214.3, " mm"),
+        Campo("lluvia_periodo", 12, 0.0, 409.5, " mm"),
+        # Intensidad en log: una llovizna de 0.2 mm/h importa tanto como un
+        # chaparrón de 100, y en lineal la llovizna se perdería en el ruido.
+        Campo("intensidad_pico", 10, 0.1, 300.0, " mm/h", escala="log"),
+        Campo("intensidad_media", 10, 0.1, 300.0, " mm/h", escala="log"),
+        # Código WMO tabla 4680 (0-99): el estándar que usan los disdrómetros
+        # para reportar tipo de precipitación. Entra en 7 bits.
+        Campo("tipo_wmo", 7),
+        Campo("tipos_vistos", 6),
+        Campo("minutos_lluvia", 10),
+        Campo("bateria", 8, 2000.0, 3600.0, " mV"),
+    ],
+)
+
+
+def describir_tipos(mascara: int) -> str:
+    vistos = [n for bit, n in TIPOS_PRECIPITACION.items() if mascara & bit]
+    return "+".join(vistos) if vistos else "sin precipitacion"
+
+
 def main(argv):
     if len(argv) < 2:
-        print(ESQUEMA_EJEMPLO.resumen())
+        print(ESQUEMA_LLUVIA.resumen())
         print("\nUso: python3 payload.py <hex>")
         return 0
     for hx in argv[1:]:
         limpio = "".join(c for c in hx if c in "0123456789abcdefABCDEF")
         datos = bytes.fromhex(limpio[: len(limpio) // 2 * 2])
         try:
-            d = decodificar(datos, ESQUEMA_EJEMPLO)
+            d = decodificar(datos, ESQUEMA_LLUVIA)
         except ValueError as e:
             print(f"{hx}: ERROR {e}")
             continue
         fecha = datetime.fromtimestamp(d["tiempo"], timezone.utc).isoformat()
-        print(
-            f"sec={d['secuencia']:<4} {fecha}  "
-            f"T={d['temperatura']:.1f}C  H={d['humedad']:.1f}%  "
-            f"P={d['presion']:.1f}hPa  bat={d['bateria']:.0f}mV  "
-            f"estado=0b{d['estado']:04b}"
-        )
+        print(f"sec={d['secuencia']}  {fecha}")
+        print(f"  acumulado total : {d['acumulado_total']:.1f} mm")
+        print(f"  lluvia periodo  : {d['lluvia_periodo']:.1f} mm "
+              f"en {int(d['minutos_lluvia'])} min")
+        print(f"  intensidad pico : {d['intensidad_pico']:.2f} mm/h")
+        print(f"  intensidad media: {d['intensidad_media']:.2f} mm/h")
+        print(f"  tipo WMO 4680   : {int(d['tipo_wmo'])}")
+        print(f"  tipos vistos    : {describir_tipos(int(d['tipos_vistos']))}")
+        print(f"  bateria         : {d['bateria']:.0f} mV")
     return 0
 
 

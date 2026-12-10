@@ -352,16 +352,123 @@ esquema de empaquetado en `payload.py` y `firmware/payload.h`.
 - [CR350 Series Product Manual](https://s.campbellsci.com/documents/au/manuals/cr350.pdf)
 - [CR350-Series Specifications](https://s.campbellsci.com/documents/us/product-brochures/s_cr350-series.pdf)
 
+## Medir lluvia: identificar el sensor es el paso que falta
+
+### "Cantidad" y "tipo" vienen de sensores distintos
+
+Esto condiciona todo lo demás:
+
+| Qué querés | Sensor | Interfaz típica | Qué entrega |
+|---|---|---|---|
+| Solo cantidad | Pluviómetro de balancín (TE525, 52202, TB4) | pulsos (contacto seco) | acumulado, por conteo de vuelcos de 0,1 o 0,2 mm |
+| Solo cantidad | RainVUE y similares | SDI-12 | acumulado e intensidad |
+| **Cantidad + tipo** | Disdrómetro / sensor de tiempo presente (Campbell PWS100, Thies LPM, OTT Parsivel) | serie o SDI-12 | tipo según **WMO tabla 4680**, intensidad, acumulado, visibilidad, distribución de gotas |
+
+**Un balancín no puede darte tipo de lluvia.** Solo cuenta vuelcos. Distinguir
+llovizna / lluvia / nieve / granizo necesita un disdrómetro, que es un equipo de otro
+orden de precio y entrega muchas más variables.
+
+Si el "tipo de lluvia" es un requisito real, hay que confirmar que el sensor instalado
+sea un disdrómetro. Si resulta ser un balancín, ese dato no existe y hay que decidir si
+se compra otro sensor o se recorta el alcance.
+
+### Cómo averiguar qué sensor es, sin desarmar nada
+
+El CR350 ya lo sabe: **el programa CRBasic que tiene cargado nombra el sensor**.
+Conectate por USB-C con *Device Configuration Utility* o LoggerNet y mirá el programa.
+La instrucción de medición te dice la familia:
+
+| Si ves en el programa | El sensor es |
+|---|---|
+| `PulseCount(... , 2, ...)` | balancín por contacto seco (switch closure) |
+| `SDI12Recorder(...)` | sensor SDI-12, en C1 o C2 |
+| `SerialOpen()` + `SerialIn()` | sensor serie, en COM2/COM3 |
+
+Los nombres de las variables `Public` y las `DataTable` te dan el resto: si ves algo
+como `Rain_mm` solo, es un balancín; si ves `PrecipType`, `SYNOP`, `Visibility` o
+`ParticleCount`, es un disdrómetro.
+
+Complementario: mirá a qué terminales del CR350 llega el cable del sensor. `P_SW` o
+`P_LL` apunta a pulsos; `C1`/`C2` a SDI-12; `COM2`/`COM3` a serie.
+
+### El diseño del payload para lluvia
+
+La lluvia tiene dos propiedades que mandan sobre el diseño:
+
+**1. El enlace satelital no permite muestrear.** Con 4-6 pasos por día no podés mandar
+una muestra cada 10 minutos. Cada mensaje tiene que ser un **resumen del período**:
+cuánto llovió, con qué intensidad máxima y media, de qué tipo, cuántos minutos.
+
+**2. Los mensajes se pierden.** Por eso `acumulado_total` es un **contador acumulativo,
+no un delta**. Si se pierde un mensaje, el siguiente sigue trayendo el total correcto y
+el dato se auto-repara. Con deltas, un mensaje perdido es lluvia perdida para siempre.
+`lluvia_periodo` va igual porque es barato y sirve de control cruzado.
+
+El esquema está en `payload.py` como `ESQUEMA_LLUVIA`:
+
+```
+lluvia: 119 bits = 15 bytes de 20
+  secuencia           8 bits
+  tiempo             30 bits
+  acumulado_total    18 bits  [0.0 .. 26214.3]  paso 0.1 mm
+  lluvia_periodo     12 bits  [0.0 .. 409.5]    paso 0.1 mm
+  intensidad_pico    10 bits  [0.1 .. 300.0]    log, paso 0.79% + cero exacto
+  intensidad_media   10 bits  [0.1 .. 300.0]    log, paso 0.79% + cero exacto
+  tipo_wmo            7 bits
+  tipos_vistos        6 bits
+  minutos_lluvia     10 bits
+  bateria             8 bits  [2000.0 .. 3600.0]  paso 6.275 mV
+  margen libre: 5 bytes
+```
+
+### Por qué la intensidad va en escala logarítmica
+
+La intensidad de lluvia abarca tres órdenes de magnitud: una llovizna son 0,2 mm/h y un
+chaparrón tropical 200. Con escala lineal y 10 bits, el paso sería 0,3 mm/h — y una
+llovizna de 0,2 se perdería entera en un solo escalón.
+
+En escala logarítmica el paso es un **porcentaje constante del valor**: 0,79% en todo el
+rango. La llovizna se resuelve tan bien como el chaparrón, con los mismos 10 bits.
+
+Además el crudo 0 está reservado para el **cero exacto**. "No llovió" es el caso más
+frecuente en campo y tiene que viajar sin error de cuantización — si el cero se
+cuantizara al mínimo del rango, cada período seco reportaría 0,1 mm de lluvia fantasma
+y al cabo de un año tendrías decenas de mm inventados.
+
+### Tipo de precipitación: WMO tabla 4680
+
+Es el estándar que usan los disdrómetros para reportar tipo de precipitación: códigos
+0 a 99, que entran en **7 bits**. Tanto el PWS100 como el Thies LPM lo emiten
+directamente, así que no hay que inventar una codificación propia.
+
+`tipos_vistos` es una máscara de 6 bits complementaria: qué tipos aparecieron en algún
+momento del período (llovizna, lluvia, nieve, granizo, hielo, mixto), mientras que
+`tipo_wmo` es el código dominante. Un frente que pasa de lluvia a granizo queda
+registrado en la máscara aunque el código dominante sea uno solo.
+
+> Advertencia del estado del arte: distintos disdrómetros discrepan bastante entre sí
+> al clasificar tipo de precipitación, y la tabla 4680 no tiene categorías para
+> algunas mezclas (graupel, lluvia con granizo blando). El tipo es un dato más
+> incierto que la cantidad; tratalo como tal.
+
 ## Lo que falta definir
 
-Con el CR350 identificado, el cableado y la arquitectura quedan cerrados. Falta una sola
-cosa para terminar el esquema de empaquetado:
+### 1. El modelo del sensor de lluvia (bloqueante para cerrar el esquema)
 
-**¿Qué variables mide el CR350, con qué rango y qué resolución?**
+Mirá el programa CRBasic del CR350 como se describe arriba. Con eso sabemos si hay tipo
+de precipitación disponible o solo cantidad, y qué registros Modbus exponer.
 
-De ahí salen los anchos de bit directamente. Si mide temperatura de aire de −40 a +60 °C y
-0,1 °C alcanza, son 1000 niveles = 10 bits. Hoy el esquema de `payload.py` es un placeholder
-de siete campos de ejemplo.
+### 2. Rango y resolución reales
 
-Lo segundo, menos urgente: **la dirección Modbus y el baudrate** que quieras usar, y si el
-CR350 ya tiene un programa CRBasic corriendo que haya que respetar.
+Los del esquema actual son razonables pero genéricos. Lo que conviene ajustar a tu sitio:
+
+- **`acumulado_total`**: hoy llega a 26.214 mm con paso de 0,1 mm. Si se resetea por
+  temporada, con menos bits alcanza y sobran para otra cosa.
+- **`intensidad_pico`**: 300 mm/h es un techo tropical. Si tu sitio no pasa de 100,
+  bajar el techo mejora la resolución.
+- **El período entre mensajes**: define cuánto puede acumular `lluvia_periodo` y
+  cuántos `minutos_lluvia` caben.
+
+### 3. Dirección Modbus y baudrate
+
+Y si el CR350 ya tiene un programa corriendo que haya que respetar en vez de reemplazar.
