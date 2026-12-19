@@ -23,12 +23,14 @@ El significado de los hilos **rojo** y **azul** cambia según el número de seri
 | `00...` | **sin** entrada de alimentación | **NO CONECTAR** | **NO CONECTAR** |
 | `01...` | con entrada de alimentación | PWR IN + (12-24 VDC) | PWR IN − |
 
-**El Module ID de tu unidad es `<MODULE_ID>`** — empieza con `00`, lo que apunta a la
-**tabla 5A: sin entrada de alimentación**, donde rojo y azul **no se conectan**.
+**Fijate con qué empieza el número de serie de tu unidad.** Si empieza con `00`,
+aplica la **tabla 5A: sin entrada de alimentación**, donde rojo y azul **no se conectan**.
+El Module ID se lee con `./flashear.sh --info` y queda anotado en `DISPOSITIVO.md`
+(que no se versiona).
 
-> Verificalo igual en la etiqueta física antes de cablear. Las tablas del manual se
-> refieren al **número de serie**, y no tengo confirmado que coincida con el Module ID
-> que reporta `updater.py`. Si el serial empieza con `01`, aplicá la tabla 5B.
+> Verificalo en la etiqueta física antes de cablear. Las tablas del manual se refieren
+> al **número de serie**, que no necesariamente coincide con el Module ID que reporta
+> `updater.py`. Si el serial empieza con `01`, aplicá la tabla 5B.
 >
 > Alimentar 12-24 V por el rojo en una unidad `00...` es meter tensión donde no corresponde.
 

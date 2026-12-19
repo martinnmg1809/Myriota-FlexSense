@@ -44,7 +44,7 @@ recuperables por nadie**. Conviene confirmarlo antes de hacer pruebas de transmi
 
 | Dato | Valor |
 |---|---|
-| Module ID | `<MODULE_ID>` |
+| Module ID | *(ver `DISPOSITIVO.md`, que no se versiona)* |
 | Registration code | *(ver `DISPOSITIVO.md`, que no se versiona)* |
 | Variante | M2-24 |
 
@@ -100,9 +100,9 @@ Para que el pedido sea lo más acotado posible, aclarar que ya tenemos resuelto:
 >    genera (`libflex-v1.8.0.a` y `system_image-2.2.0-FlexSense.bin`)? Es por única
 >    vez: con eso puedo compilar y flashear sin volver a molestarte.
 >
-> 2. ¿Podrías confirmar que el módulo `<MODULE_ID>` está dado de alta en la cuenta? Si
->    no lo está, los mensajes que transmita no quedan registrados en ningún lado. El
->    código de registro es `<CODIGO-DE-REGISTRO>`.
+> 2. ¿Podrías confirmar que el módulo está dado de alta en la cuenta? Te paso el
+>    Module ID y el código de registro por separado. Si no está registrado, los
+>    mensajes que transmita no quedan guardados en ningún lado.
 >
 > 3. Para verificar las pruebas sin depender de que entres cada vez: ¿se podría
 >    configurar un *destination* (webhook) en Device Manager que empuje los mensajes
