@@ -18,6 +18,7 @@ RECUPERACION.md  PEDIDOS_PROFESOR.md  CLAUDE.md
 firmware/           el código C del FlexSense
 cr350/              el CRBasic del logger
 payload.py  test_payload.py  capturar.py  pasos.py  decodificar.py
+datos/access_times.csv   los pasos satelitales exportados de Device Manager
 preparar.sh  compilar.sh  flashear.sh  verificar.sh  respaldo.sh
 docs/diagramas/     los diagramas del manual
 ```
@@ -29,7 +30,7 @@ docs/diagramas/     los diagramas del manual
 | `Flex-SDK/`, `Flex-Reference-Applications/` | clones de upstream | `./preparar.sh` |
 | `libflex-v1.8.0.a`, `system_image-*.bin` | requieren credenciales | `download_binaries.py`, o desde un respaldo |
 | `DISPOSITIVO.md` | lleva el código de registro del módulo | `./flashear.sh --info`, o desde un respaldo |
-| `datos/access_times.csv` | se exporta de Device Manager | volver a exportarlo, o desde un respaldo |
+
 | `registros/*.log` | logs de campo, irrepetibles | **solo desde un respaldo** |
 | `docs/*.pdf` | manuales con copyright | URLs en CONEXIONES.md |
 | `Flex-SDK/.venv/` | entorno Python | `./preparar.sh` |
