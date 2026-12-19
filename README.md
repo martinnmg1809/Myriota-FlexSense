@@ -1,82 +1,132 @@
-# Prueba de transmisión satelital — Myriota FlexSense
+# Myriota FlexSense — telemetría satelital de lluvia
 
-Test mínimo para verificar que un módulo **Myriota FlexSense** encola y transmite
-mensajes direct-to-orbit.
+Firmware y herramientas para un **Myriota FlexSense**: un dispositivo de IoT satelital
+que transmite *direct-to-orbit*, sin celular ni internet.
 
-Sucesor de [`Modulo-Myriota`](https://github.com/martinnmg1809/Modulo-Myriota), que usaba
-un **Myriota UltraLite** detrás de un ESP32 con comandos AT. El FlexSense es un
-dispositivo autónomo: el código corre adentro y se escribe en C contra el Flex-SDK.
+**Objetivo:** leer un datalogger **Campbell Scientific CR350** por Modbus RTU sobre
+RS-485, empaquetar mediciones de lluvia en los 20 bytes que permite un mensaje Myriota,
+y transmitirlas por satélite.
 
-## Contenido
+Sucesor de [`Modulo-Myriota`](https://github.com/martinnmg1809/Modulo-Myriota), que
+usaba un **Myriota UltraLite** detrás de un ESP32 con comandos AT. El FlexSense es
+autónomo: el código corre adentro y reemplaza también al ESP32.
 
-| Ruta | Qué es |
+---
+
+## Arranque rápido
+
+```bash
+git clone <este-repo> myriota && cd myriota
+./preparar.sh      # clona SDKs, instala toolchain, crea el venv
+./verificar.sh     # compila y corre todos los tests
+```
+
+Falta un paso que necesita credenciales de Device Manager: descargar dos binarios del
+SDK. Está explicado en [TUTORIAL.md §4](TUTORIAL.md#4-los-dos-binarios-del-sdk).
+
+Después:
+
+```bash
+./compilar.sh      # compila el firmware
+./flashear.sh      # lo carga al módulo por USB-C
+```
+
+**¿Usás un agente de IA?** Leé [CLAUDE.md](CLAUDE.md): tiene el setup autónomo y las
+trampas conocidas.
+
+---
+
+## Documentación
+
+| Documento | Para qué |
 |---|---|
-| `firmware/main.c` | el firmware de prueba — **fuente de verdad** |
-| `decodificar.py` | decodifica el payload de 8 bytes de la prueba de transmisión |
-| `payload.py` / `firmware/payload.h` | empaquetado a nivel de bit para entrar en 20 bytes |
-| `test_payload.py` | verifica que el empaquetador en C y el decodificador en Python coincidan |
-| `capturar.py` | captura la salida serie a archivo, con reconexión automática |
-| `pasos.py` | lee los Access Times y dice cuándo salir |
-| `SALIDA_CAMPO.md` | checklist de la prueba de campo |
-| `PEDIDOS_PROFESOR.md` | qué pedirle al dueño de la cuenta de Device Manager |
-| `preparar.sh` | reconstruye el entorno (clona SDKs, venv, enlaza el firmware) |
-| `PASOS.md` | guía completa: build, flasheo, verificación y troubleshooting |
-| `CONEXIONES.md` | pinout del cable de 14 hilos y la integración con el logger CR350 |
-| `cr350/servidor_modbus.cr1x` | CRBasic para el CR350 como servidor Modbus (sin probar) |
-| `docs/diagramas/` | diagramas de cableado extraídos del manual oficial |
-| `DISPOSITIVO.md` | ID, registration code y versiones del módulo — **no versionado** |
+| **[TUTORIAL.md](TUTORIAL.md)** | **empezá acá** — de cero a transmitir, paso a paso |
+| [CONEXIONES.md](CONEXIONES.md) | pinout del cable de 14 hilos, CR350 por Modbus, diseño del payload |
+| [SALIDA_CAMPO.md](SALIDA_CAMPO.md) | checklist de la prueba de campo |
+| [RECUPERACION.md](RECUPERACION.md) | cómo encontrar y recuperar cualquier cosa |
+| [PEDIDOS_PROFESOR.md](PEDIDOS_PROFESOR.md) | qué pedirle al dueño de la cuenta de Device Manager |
+| [CLAUDE.md](CLAUDE.md) | instrucciones para agentes de IA |
 
-Los clones de upstream (`Flex-SDK/`, `Flex-Reference-Applications/`) no se versionan:
-los recupera `preparar.sh`.
+---
 
-## Por qué el firmware vive fuera del SDK
-
-En el proyecto anterior el firmware vivía dentro de un árbol ajeno y **se perdió**:
-`firmware/main.cpp` quedó commiteado en 0 bytes y nunca se recuperó.
-
-Acá `firmware/main.c` es un archivo real versionado en este repo, y
-`Flex-SDK/src/main.c` es un **symlink** que apunta a él. El SDK compila a través del
-enlace, pero el código es nuestro y sobrevive a cualquier `rm -rf Flex-SDK`.
-Un solo archivo real: no hay copias que puedan divergir.
-
-## Puesta en marcha
+## Comandos
 
 ```bash
-./preparar.sh
+./preparar.sh [--revisar]   instalar todo / solo diagnosticar
+./compilar.sh [--interior]  compilar firmware / variante sin GNSS
+./flashear.sh [--sistema]   cargar al módulo / incluir system image
+./flashear.sh --info        leer Module ID y código de registro
+./verificar.sh              correr todos los tests
+./respaldo.sh               respaldar lo que no está en git
 ```
 
-Después hacen falta dos binarios que el SDK no publica en GitHub
-(`libflex-v1.8.0.a` y `system_image-2.2.0-FlexSense.bin`). Se bajan con credenciales
-de Device Manager, que administra el profesor — ver [PEDIDOS_PROFESOR.md](PEDIDOS_PROFESOR.md):
+Con el venv activo (`source Flex-SDK/.venv/bin/activate`):
 
 ```bash
-cd Flex-SDK && source .venv/bin/activate && python scripts/download_binaries.py
+python3 capturar.py         capturar la salida serie, con reconexión
+python3 pasos.py            próximos pasos satelitales
+python3 payload.py <hex>    decodificar un payload
+python3 test_payload.py     verificar que C y Python coincidan
 ```
 
-Y el build:
+---
 
-```bash
-meson setup --cross-file ./flex-crossfile.ini -Dexamples=false build && meson compile -C build
+## Cómo está armado
+
+```
+firmware/main.c        el firmware — archivo real, versionado acá
+   ↑ symlink
+Flex-SDK/src/main.c    el SDK compila a través del enlace
 ```
 
-El flasheo y la verificación están en [PASOS.md](PASOS.md).
+El firmware vive **fuera** del clon del SDK a propósito. En el proyecto anterior el
+código vivía dentro de un árbol ajeno y se perdió: `firmware/main.cpp` quedó
+commiteado en 0 bytes y nunca se recuperó. Acá el archivo real es nuestro y sobrevive
+a un `rm -rf Flex-SDK`. Un solo archivo real: no hay copias que puedan divergir.
 
-## Qué hace el firmware
+### El payload
 
-Cada 15 minutos arma un payload binario de 8 bytes y lo encola para transmisión:
+Un mensaje Myriota son **20 bytes**. Con los mismos campos:
 
-| Bytes | Campo | Tipo |
-|---|---|---|
-| 0-1 | secuencia | `uint16` |
-| 2-5 | tiempo Unix (reloj GNSS) | `uint32` |
-| 6-7 | batería en mV (0 = alimentación externa) | `uint16` |
+| Enfoque | Tamaño |
+|---|---|
+| `struct` con alineación natural | 24 bytes — no entra |
+| `struct` con `__attribute__((packed))` | 20 bytes — justo, sin margen |
+| **Empaquetado a nivel de bit** | **11 bytes** |
 
-Persiste la cola con `FLEX_MessageSave()` para que sobreviva resets, imprime el estado
-de cada mensaje por serie (115200 8N1) y parpadea el LED verde en cada encolado.
+`firmware/payload.h` empaqueta en C, `payload.py` decodifica en Python, y
+`test_payload.py` **verifica que los dos coincidan** con 2000 casos aleatorios. Ese test
+existe porque el modo de falla de este diseño es silencioso: si los dos lados se
+desincronizan, nada falla al compilar y los datos bajan mal durante semanas.
 
-**Encolar no es transmitir.** El mensaje queda `PENDIENTE` y sale cuando pasa un
-satélite. Para Santiago son ~26 pasos por día: `python3 pasos.py` los lista.
+---
 
-> Requiere **Flex SDK ≥ 2.6.0**: usa `FLEX_MessageQueueStatus()`, `FLEX_MessageSlotsMax()`
-> y el message ID que devuelve `FLEX_MessageSchedule()`. Ver la advertencia sobre el
-> system image en `PASOS.md`.
+## Estado
+
+| Área | Estado |
+|---|---|
+| Entorno de build | funcionando |
+| Firmware de prueba | compila (85,7% de flash) — **todavía no se flasheó** |
+| Empaquetado de payload | funcionando, tests pasan |
+| Pinout del cable | documentado desde el manual oficial |
+| Integración CR350 | diseñada — **el CRBasic no se probó** |
+| Prueba de campo | pendiente: el fix GNSS falló en interiores |
+| Verificación de recepción | pendiente: requiere Device Manager |
+
+**Decisión abierta:** falta identificar el modelo del sensor de lluvia. Un pluviómetro
+de balancín da cantidad pero **no** tipo de precipitación — eso requiere un disdrómetro.
+El esquema de payload es un placeholder hasta saberlo.
+
+---
+
+## Hardware y referencias
+
+| | |
+|---|---|
+| Módulo | Myriota FlexSense (FS-S-2A) |
+| Datalogger | Campbell Scientific CR350 |
+| Enlace | Modbus RTU sobre RS-485 |
+| [Flex-SDK](https://github.com/Myriota/Flex-SDK) | SDK oficial |
+| [Manual del FlexSense](https://downloads.myriota.com/Developer+Site/FlexSense/Myriota+FlexSense+User+Guide+v4-0.pdf) | público, sin login |
+| [Manual del CR350](https://s.campbellsci.com/documents/au/manuals/cr350.pdf) | público |
+| [Device Manager](https://devicemanager.myriota.com/) | requiere cuenta |

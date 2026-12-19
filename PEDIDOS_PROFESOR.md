@@ -45,7 +45,7 @@ recuperables por nadie**. Conviene confirmarlo antes de hacer pruebas de transmi
 | Dato | Valor |
 |---|---|
 | Module ID | `<MODULE_ID>` |
-| Registration code | `<CODIGO-DE-REGISTRO>` |
+| Registration code | *(ver `DISPOSITIVO.md`, que no se versiona)* |
 | Variante | M2-24 |
 
 ---
