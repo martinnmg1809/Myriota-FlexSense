@@ -207,24 +207,27 @@ También están ignorados `docs/*.pdf` (copyright del fabricante) y `registros/`
 
 ### El código de registro quedó en el historial de git
 
-Los commits `4eb54ff` y `1cad44d` contienen el código de registro del módulo en
-`PASOS.md` y `PEDIDOS_PROFESOR.md`. Se sacó de los archivos vivos después, pero
-**sigue estando en el historial**, que es por qué el repositorio es privado.
+El código de registro del módulo estuvo en archivos versionados durante los primeros
+commits. **Se limpió del historial** con `git-filter-repo` antes de hacer público el
+repositorio, así que ya no está en ninguna parte.
 
-Si alguna vez se quiere hacer público, hay que limpiarlo primero:
+Si alguna vez volvés a meter un dato sensible y necesitás sacarlo del historial:
 
 ```bash
 pip install git-filter-repo
-git filter-repo --replace-text <(echo '<CODIGO-DE-REGISTRO>==><CODIGO>')
+echo 'EL-DATO-SENSIBLE==><PLACEHOLDER>' > /tmp/reemplazos.txt
+cp -r .git /tmp/git-respaldo          # SIEMPRE respaldar antes
+git filter-repo --replace-text /tmp/reemplazos.txt --force
+git remote add origin <url>           # filter-repo borra los remotos
+git push --force origin main
 ```
 
-Eso **reescribe todos los hashes** del historial. Hacé un respaldo del repo entero
-antes (`cp -r`), y si ya estaba pusheado hay que forzar el push y avisarle a
-cualquiera que lo haya clonado.
+Eso **reescribe todos los hashes** del historial. Si alguien ya clonó el repositorio,
+su copia queda desincronizada y tiene que volver a clonar.
 
-Alternativa más simple: dejarlo privado. Un código de registro no es una contraseña;
-sirve para vincular el módulo a una cuenta de Device Manager, y el módulo ya está
-(o va a estar) registrado.
+Y lo más importante: **un dato que ya se publicó hay que considerarlo comprometido**.
+Limpiar el historial evita que siga expuesto, pero no deshace el tiempo que estuvo
+visible. Si el dato era una credencial, rotala.
 
 ---
 
